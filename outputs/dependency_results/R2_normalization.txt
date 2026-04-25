@@ -1,0 +1,1 @@
+{'relation_name': 'R2', 'original_attributes': ['id', 'a2', 'a4'], 'candidate_keys': [['id']], 'declared_ffds': [{'determinant': ['a2'], 'dependent': ['a4'], 'label': 'A2 weakly influences A4'}], 'partial_dependencies': [], 'transitive_dependencies': [], 'decomposed_relations': [], 'is_normalized': True}

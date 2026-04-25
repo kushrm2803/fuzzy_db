@@ -1,0 +1,166 @@
+"""End-to-end execution flow for the fuzzy relational DB engine."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import yaml
+
+from core.dependencies.ffd import FuzzyFunctionalDependencies
+from core.fuzzification.fuzzifier import Fuzzifier
+from core.indexing.similarity_index import SimilarityIndex
+from core.keys.fuzzy_keys import FuzzyKeys
+from core.normalization.normalization import Normalization
+from core.query.executor import QueryExecutor
+from core.storage.db_manager import DBManager
+from core.storage.loader import DataLoader
+from experiments.generate_dataset import generate_datasets
+
+
+BASE_DIR = Path(__file__).resolve().parent
+RAW_DIR = BASE_DIR / "data" / "raw"
+DB_PATH = BASE_DIR / "data" / "database.db"
+SCHEMA_PATH = BASE_DIR / "config" / "schema.yaml"
+DOMAINS_PATH = BASE_DIR / "config" / "domains.yaml"
+SIMILARITY_PATH = BASE_DIR / "config" / "similarity.yaml"
+QUERIES_PATH = BASE_DIR / "config" / "queries.yaml"
+OUTPUT_DIR = BASE_DIR / "outputs"
+
+
+def write_table(path: Path, rows: list[dict]) -> None:
+    if not rows:
+        return
+    df = pd.DataFrame(rows)
+    df.to_csv(path, index=False)
+
+
+def load_crisp_data(db_path: Path) -> dict[str, list[dict]]:
+    db = DBManager(str(db_path))
+    return {
+        "R1": db.fetch_table("R1"),
+        "R2": db.fetch_table("R2"),
+    }
+
+
+def ensure_raw_data() -> tuple[Path, Path]:
+    return generate_datasets(RAW_DIR)
+
+
+def initialize_database(r1_path: Path, r2_path: Path) -> None:
+    loader = DataLoader()
+    print("Loading raw CSV datasets into SQLite storage...")
+    loader.load(str(r1_path), "R1", str(DB_PATH))
+    loader.load(str(r2_path), "R2", str(DB_PATH))
+    print(f"SQLite database created at {DB_PATH}")
+
+
+def fuzzify_relations(fuzzifier: Fuzzifier, crisp_data: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    result: dict[str, list[dict]] = {}
+    for relation_name, rows in crisp_data.items():
+        df = pd.DataFrame(rows)
+        fuzzy_rows = fuzzifier.fuzzify_dataframe(relation_name, df)
+        result[relation_name] = fuzzy_rows
+        print(f"Fuzzified {relation_name}: {len(fuzzy_rows)} tuples")
+    return result
+
+
+def run_query_pipeline(fuzzy_data: dict[str, list[dict]]) -> None:
+    executor = QueryExecutor(
+        str(SCHEMA_PATH),
+        str(SIMILARITY_PATH),
+        str(QUERIES_PATH),
+        enable_indexing=True,
+        index_threshold=0.25,
+    )
+    for query in executor.queries:
+        query_name = query.get("name")
+        print(f"Executing query: {query_name}")
+        results = executor.execute_query(query_name, fuzzy_data)
+        print(f"  -> {len(results)} tuples returned")
+        out_file = OUTPUT_DIR / "query_results" / f"{query_name}.csv"
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        write_table(out_file, results)
+        print(f"  -> Saved results to {out_file}")
+
+
+def run_analysis(fuzzy_data: dict[str, list[dict]]) -> None:
+    print("Running dependency, key, normalization, and indexing analysis...")
+    with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
+        schema = yaml.safe_load(f)
+
+    domain_map: dict[str, dict[str, str]] = {}
+    for relation_name, relation_def in schema.get("relations", {}).items():
+        domain_map[relation_name] = {
+            attr_name: attr_meta.get("domain")
+            for attr_name, attr_meta in relation_def.get("attributes", {}).items()
+            if attr_meta.get("domain") is not None
+        }
+
+    similarity_engine = QueryExecutor(
+        str(SCHEMA_PATH),
+        str(SIMILARITY_PATH),
+        str(QUERIES_PATH),
+    ).similarity_engine
+    index = SimilarityIndex(similarity_engine, threshold=0.25)
+    index.build(fuzzy_data, domain_map)
+    index_info = [
+        (relation_name, attr, len(index.query_candidates(relation_name, attr, label)))
+        for relation_name in fuzzy_data
+        for attr in domain_map.get(relation_name, {})
+        for label in ["Low", "Medium", "High"]
+    ]
+
+    ffd_engine = FuzzyFunctionalDependencies(similarity_engine)
+    key_engine = FuzzyKeys(similarity_engine)
+    normalizer = Normalization()
+
+    for relation_name, relation_def in schema.get("relations", {}).items():
+        print(f"Analyzing relation: {relation_name}")
+        rows = fuzzy_data.get(relation_name, [])
+
+        print("  - Fuzzy functional dependencies:")
+        for dependency in relation_def.get("declared_ffds", []):
+            result = ffd_engine.evaluate(rows, dependency, domain_map[relation_name])
+            print(f"    * {result['label']} -> satisfaction {result['satisfaction_degree']}")
+            details = OUTPUT_DIR / "dependency_results" / f"{relation_name}_{dependency.get('label', 'ffd')}.txt"
+            details.parent.mkdir(parents=True, exist_ok=True)
+            with open(details, "w", encoding="utf-8") as out:
+                out.write(str(result))
+
+        print("  - Fuzzy key analysis:")
+        key_result = key_engine.validate(
+            rows,
+            relation_def.get("candidate_keys", []),
+            domain_map[relation_name],
+            alpha=0.9,
+        )
+        print(f"    * overall key validity: {key_result['overall_validity_degree']}")
+        with open(OUTPUT_DIR / "dependency_results" / f"{relation_name}_keys.txt", "w", encoding="utf-8") as out:
+            out.write(str(key_result))
+
+        print("  - Normalization summary:")
+        norm_result = normalizer.normalize(relation_name, relation_def)
+        print(f"    * is_normalized: {norm_result['is_normalized']}")
+        with open(OUTPUT_DIR / "dependency_results" / f"{relation_name}_normalization.txt", "w", encoding="utf-8") as out:
+            out.write(str(norm_result))
+
+    print("  - Index coverage preview:")
+    for relation_name, attr, count in index_info:
+        print(f"    * {relation_name}.{attr} -> {count} indexed positions")
+
+
+def main() -> None:
+    print("Starting fuzzy relational DB pipeline...")
+    r1_path, r2_path = ensure_raw_data()
+    initialize_database(r1_path, r2_path)
+    crisp_data = load_crisp_data(DB_PATH)
+    fuzzifier = Fuzzifier(str(SCHEMA_PATH), str(DOMAINS_PATH))
+    fuzzy_data = fuzzify_relations(fuzzifier, crisp_data)
+    run_query_pipeline(fuzzy_data)
+    run_analysis(fuzzy_data)
+    print("Pipeline complete.")
+
+
+if __name__ == "__main__":
+    main()

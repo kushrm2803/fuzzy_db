@@ -1,0 +1,71 @@
+# =============================================================================
+# domains.yaml — Fuzzy Relational DB Engine
+# Purpose : Defines every fuzzy domain used in schema.yaml.
+#           The fuzzifier reads ONLY from here — no membership logic is
+#           hardcoded in Python.
+#
+# Membership function types supported
+# ------------------------------------
+#   triangular   : params: [left, peak, right]
+#   trapezoidal  : params: [left_base, left_peak, right_peak, right_base]
+#   singleton    : params: [value]
+#   categorical  : labels map to a list of matching string values
+# =============================================================================
+
+domains:
+
+  A1:
+    unit: score
+    value_range: [0, 100]
+    labels:
+      Low:
+        type: trapezoidal
+        params: [0, 0, 25, 45]
+      Medium:
+        type: triangular
+        params: [35, 50, 65]
+      High:
+        type: trapezoidal
+        params: [55, 70, 100, 100]
+
+  A2:
+    unit: score
+    value_range: [0, 100]
+    labels:
+      Low:
+        type: trapezoidal
+        params: [0, 0, 30, 50]
+      Medium:
+        type: triangular
+        params: [40, 55, 70]
+      High:
+        type: trapezoidal
+        params: [60, 75, 100, 100]
+
+  A3:
+    unit: value
+    value_range: [1000, 8000]
+    labels:
+      Low:
+        type: trapezoidal
+        params: [1000, 1000, 2500, 4200]
+      Medium:
+        type: triangular
+        params: [3600, 4800, 6000]
+      High:
+        type: trapezoidal
+        params: [5400, 6600, 8000, 8000]
+
+  A4:
+    unit: score
+    value_range: [0, 50]
+    labels:
+      Low:
+        type: trapezoidal
+        params: [0, 0, 12, 22]
+      Medium:
+        type: triangular
+        params: [18, 28, 38]
+      High:
+        type: trapezoidal
+        params: [34, 42, 50, 50]

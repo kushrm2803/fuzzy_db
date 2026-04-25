@@ -1,0 +1,33 @@
+# Predefined fuzzy query examples
+queries:
+  - name: R1HighA2
+    relation: R1
+    selection:
+      relation: R1
+      criteria:
+        a2: High
+      alpha: 0.2
+    projection:
+      attributes: [id, a1, a2, a3, degree]
+
+  - name: R2HighA4
+    relation: R2
+    selection:
+      relation: R2
+      criteria:
+        a4: High
+      alpha: 0.2
+    projection:
+      attributes: [id, a2, a4, degree]
+
+  - name: R1R2JoinOnA2
+    join:
+      left_relation: R1
+      right_relation: R2
+      left_attribute: a2
+      right_attribute: a2
+      left_domain: A2
+      right_domain: A2
+      alpha: 0.15
+    projection:
+      attributes: [id, right.id, a2, a4, degree]

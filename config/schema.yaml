@@ -1,0 +1,56 @@
+# =============================================================================
+# schema.yaml — Fuzzy Relational DB Engine
+# Purpose : Defines all relations, their attributes, and candidate keys.
+#           This config is used by every core module to remain schema-agnostic.
+# =============================================================================
+
+relations:
+
+  R1:
+    attributes:
+      id:
+        data_type: numeric
+        domain: null
+        role: identifier
+      a1:
+        data_type: numeric
+        domain: A1
+        role: fuzzy_attribute
+      a2:
+        data_type: numeric
+        domain: A2
+        role: fuzzy_attribute
+      a3:
+        data_type: numeric
+        domain: A3
+        role: fuzzy_attribute
+    candidate_keys:
+      - [a1, a2]
+    declared_ffds:
+      - determinant: [a1]
+        dependent: [a2]
+        label: "A1 influences A2"
+      - determinant: [a2]
+        dependent: [a3]
+        label: "A2 influences A3"
+
+  R2:
+    attributes:
+      id:
+        data_type: numeric
+        domain: null
+        role: identifier
+      a2:
+        data_type: numeric
+        domain: A2
+        role: fuzzy_attribute
+      a4:
+        data_type: numeric
+        domain: A4
+        role: fuzzy_attribute
+    candidate_keys:
+      - [id]
+    declared_ffds:
+      - determinant: [a2]
+        dependent: [a4]
+        label: "A2 weakly influences A4"

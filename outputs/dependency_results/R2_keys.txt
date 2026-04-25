@@ -1,0 +1,1 @@
+{'alpha': 0.9, 'overall_validity_degree': 1.0, 'keys': [{'candidate_key': ['id'], 'alpha': 0.9, 'validity_degree': 1.0, 'collision_count': 0, 'total_pairs': 8385, 'violations': []}]}

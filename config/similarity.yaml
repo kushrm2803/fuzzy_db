@@ -1,0 +1,66 @@
+# =============================================================================
+# similarity.yaml — Fuzzy Relational DB Engine
+# Purpose : Defines similarity between linguistic labels within each fuzzy domain.
+#           This config is used by the similarity engine to compare fuzzy values.
+# =============================================================================
+
+similarity:
+  A1:
+    matrix:
+      Low:
+        Low: 1.0
+        Medium: 0.5
+        High: 0.0
+      Medium:
+        Low: 0.5
+        Medium: 1.0
+        High: 0.5
+      High:
+        Low: 0.0
+        Medium: 0.5
+        High: 1.0
+
+  A2:
+    matrix:
+      Low:
+        Low: 1.0
+        Medium: 0.5
+        High: 0.0
+      Medium:
+        Low: 0.5
+        Medium: 1.0
+        High: 0.5
+      High:
+        Low: 0.0
+        Medium: 0.5
+        High: 1.0
+
+  A3:
+    matrix:
+      Low:
+        Low: 1.0
+        Medium: 0.4
+        High: 0.0
+      Medium:
+        Low: 0.4
+        Medium: 1.0
+        High: 0.6
+      High:
+        Low: 0.0
+        Medium: 0.6
+        High: 1.0
+
+  A4:
+    matrix:
+      Low:
+        Low: 1.0
+        Medium: 0.5
+        High: 0.0
+      Medium:
+        Low: 0.5
+        Medium: 1.0
+        High: 0.5
+      High:
+        Low: 0.0
+        Medium: 0.5
+        High: 1.0

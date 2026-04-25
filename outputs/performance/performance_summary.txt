@@ -1,0 +1,8 @@
+Query performance metrics:
+{'query': 'R1HighA2', 'duration_sec': 0.0003, 'tuples_returned': 19, 'indexing_enabled': True}
+{'query': 'R2HighA4', 'duration_sec': 0.0005, 'tuples_returned': 46, 'indexing_enabled': True}
+{'query': 'R1R2JoinOnA2', 'duration_sec': 0.0731, 'tuples_returned': 10201, 'indexing_enabled': True}
+
+Analysis performance metrics:
+{'relation': 'R1', 'duration_sec': 0.3407, 'declared_ffds': 2, 'candidate_keys': 1, 'indexable_attributes': 3}
+{'relation': 'R2', 'duration_sec': 0.1816, 'declared_ffds': 1, 'candidate_keys': 1, 'indexable_attributes': 2}

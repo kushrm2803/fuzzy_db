@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
+import time
 
 import pandas as pd
 import yaml
@@ -16,6 +18,7 @@ from core.query.executor import QueryExecutor
 from core.storage.db_manager import DBManager
 from core.storage.loader import DataLoader
 from experiments.generate_dataset import generate_datasets
+from visualization.plot_results import plot_results
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -33,6 +36,16 @@ def write_table(path: Path, rows: list[dict]) -> None:
         return
     df = pd.DataFrame(rows)
     df.to_csv(path, index=False)
+
+
+def clear_previous_run() -> None:
+    print("Cleaning previous run outputs...")
+    if OUTPUT_DIR.exists():
+        shutil.rmtree(OUTPUT_DIR)
+        print(f"  - Deleted old outputs directory: {OUTPUT_DIR}")
+    if DB_PATH.exists():
+        DB_PATH.unlink()
+        print(f"  - Deleted old SQLite database: {DB_PATH}")
 
 
 def load_crisp_data(db_path: Path) -> dict[str, list[dict]]:
@@ -65,7 +78,7 @@ def fuzzify_relations(fuzzifier: Fuzzifier, crisp_data: dict[str, list[dict]]) -
     return result
 
 
-def run_query_pipeline(fuzzy_data: dict[str, list[dict]]) -> None:
+def run_query_pipeline(fuzzy_data: dict[str, list[dict]]) -> list[dict[str, object]]:
     executor = QueryExecutor(
         str(SCHEMA_PATH),
         str(SIMILARITY_PATH),
@@ -73,18 +86,34 @@ def run_query_pipeline(fuzzy_data: dict[str, list[dict]]) -> None:
         enable_indexing=True,
         index_threshold=0.25,
     )
+    metrics: list[dict[str, object]] = []
+
     for query in executor.queries:
         query_name = query.get("name")
         print(f"Executing query: {query_name}")
+        start_time = time.perf_counter()
         results = executor.execute_query(query_name, fuzzy_data)
+        elapsed = time.perf_counter() - start_time
         print(f"  -> {len(results)} tuples returned")
+
         out_file = OUTPUT_DIR / "query_results" / f"{query_name}.csv"
         out_file.parent.mkdir(parents=True, exist_ok=True)
         write_table(out_file, results)
         print(f"  -> Saved results to {out_file}")
 
+        metrics.append(
+            {
+                "query": query_name,
+                "duration_sec": round(elapsed, 4),
+                "tuples_returned": len(results),
+                "indexing_enabled": executor.enable_indexing,
+            }
+        )
 
-def run_analysis(fuzzy_data: dict[str, list[dict]]) -> None:
+    return metrics
+
+
+def run_analysis(fuzzy_data: dict[str, list[dict]]) -> list[dict[str, object]]:
     print("Running dependency, key, normalization, and indexing analysis...")
     with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
         schema = yaml.safe_load(f)
@@ -104,24 +133,23 @@ def run_analysis(fuzzy_data: dict[str, list[dict]]) -> None:
     ).similarity_engine
     index = SimilarityIndex(similarity_engine, threshold=0.25)
     index.build(fuzzy_data, domain_map)
-    index_info = [
-        (relation_name, attr, len(index.query_candidates(relation_name, attr, label)))
-        for relation_name in fuzzy_data
-        for attr in domain_map.get(relation_name, {})
-        for label in ["Low", "Medium", "High"]
-    ]
 
     ffd_engine = FuzzyFunctionalDependencies(similarity_engine)
     key_engine = FuzzyKeys(similarity_engine)
     normalizer = Normalization()
 
+    analysis_metrics: list[dict[str, object]] = []
+
     for relation_name, relation_def in schema.get("relations", {}).items():
         print(f"Analyzing relation: {relation_name}")
         rows = fuzzy_data.get(relation_name, [])
+        relation_start = time.perf_counter()
 
         print("  - Fuzzy functional dependencies:")
+        ffd_results: list[dict[str, object]] = []
         for dependency in relation_def.get("declared_ffds", []):
             result = ffd_engine.evaluate(rows, dependency, domain_map[relation_name])
+            ffd_results.append(result)
             print(f"    * {result['label']} -> satisfaction {result['satisfaction_degree']}")
             details = OUTPUT_DIR / "dependency_results" / f"{relation_name}_{dependency.get('label', 'ffd')}.txt"
             details.parent.mkdir(parents=True, exist_ok=True)
@@ -145,20 +173,72 @@ def run_analysis(fuzzy_data: dict[str, list[dict]]) -> None:
         with open(OUTPUT_DIR / "dependency_results" / f"{relation_name}_normalization.txt", "w", encoding="utf-8") as out:
             out.write(str(norm_result))
 
+        relation_elapsed = round(time.perf_counter() - relation_start, 4)
+        analysis_metrics.append(
+            {
+                "relation": relation_name,
+                "duration_sec": relation_elapsed,
+                "declared_ffds": len(relation_def.get("declared_ffds", [])),
+                "candidate_keys": len(relation_def.get("candidate_keys", [])),
+                "indexable_attributes": len(domain_map.get(relation_name, {})),
+            }
+        )
+
+    index_info = [
+        (relation_name, attr, len(index.query_candidates(relation_name, attr, label)))
+        for relation_name in fuzzy_data
+        for attr in domain_map.get(relation_name, {})
+        for label in ["Low", "Medium", "High"]
+    ]
     print("  - Index coverage preview:")
     for relation_name, attr, count in index_info:
         print(f"    * {relation_name}.{attr} -> {count} indexed positions")
 
+    return analysis_metrics
+
+
+def write_performance_log(
+    performance_dir: Path,
+    query_metrics: list[dict[str, object]],
+    analysis_metrics: list[dict[str, object]],
+) -> None:
+    performance_dir.mkdir(parents=True, exist_ok=True)
+    summary_path = performance_dir / "performance_summary.txt"
+    csv_path = performance_dir / "performance_summary.csv"
+
+    with open(summary_path, "w", encoding="utf-8") as out:
+        out.write("Query performance metrics:\n")
+        for metric in query_metrics:
+            out.write(f"{metric}\n")
+        out.write("\nAnalysis performance metrics:\n")
+        for metric in analysis_metrics:
+            out.write(f"{metric}\n")
+
+    if query_metrics:
+        write_table(csv_path, query_metrics)
+
+    print(f"Saved performance logs to {summary_path}")
+    if csv_path.exists():
+        print(f"Saved performance summary CSV to {csv_path}")
+
 
 def main() -> None:
     print("Starting fuzzy relational DB pipeline...")
+    clear_previous_run()
     r1_path, r2_path = ensure_raw_data()
     initialize_database(r1_path, r2_path)
     crisp_data = load_crisp_data(DB_PATH)
     fuzzifier = Fuzzifier(str(SCHEMA_PATH), str(DOMAINS_PATH))
     fuzzy_data = fuzzify_relations(fuzzifier, crisp_data)
-    run_query_pipeline(fuzzy_data)
-    run_analysis(fuzzy_data)
+    query_metrics = run_query_pipeline(fuzzy_data)
+    analysis_metrics = run_analysis(fuzzy_data)
+
+    perf_dir = OUTPUT_DIR / "performance"
+    write_performance_log(perf_dir, query_metrics, analysis_metrics)
+
+    plot_dir = OUTPUT_DIR / "plots"
+    plot_results(query_metrics, analysis_metrics, plot_dir)
+
     print("Pipeline complete.")
 
 

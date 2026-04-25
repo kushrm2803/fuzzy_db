@@ -77,6 +77,14 @@ After running the pipeline, the following outputs are generated:
   - `R1_*.txt`: fuzzy dependency evaluation details for relation `R1`
   - `R2_*.txt`: fuzzy dependency evaluation details for relation `R2`
   - normalization summaries and key validation results
+- `outputs/performance/`:
+  - `performance_summary.txt`: logged query and analysis timings
+  - `performance_summary.csv`: query runtime and result counts in tabular form
+- `outputs/plots/`:
+  - `query_runtimes.png`: bar chart of query execution time
+  - `query_result_counts.png`: bar chart of returned tuple counts
+  - `analysis_durations.png`: bar chart of analysis timing per relation
+  - `analysis_ffd_counts.png`: bar chart of declared FFD counts per relation
 
 ## How to Run
 
@@ -93,9 +101,13 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-4. Inspect the generated output files:
+4. The code now clears old outputs and database artifacts before each run. This ensures every run starts fresh and only the latest results remain.
+
+5. Inspect the generated output files:
    - `outputs/query_results/` contains query CSV results
    - `outputs/dependency_results/` contains analysis logs
+   - `outputs/performance/` contains timing and performance logs
+   - `outputs/plots/` contains generated runtime and analysis charts
 
 ## How to Check Results
 

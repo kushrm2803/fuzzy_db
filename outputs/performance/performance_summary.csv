@@ -1,0 +1,4 @@
+query,duration_sec,tuples_returned,indexing_enabled
+R1HighA2,0.0003,19,True
+R2HighA4,0.0005,46,True
+R1R2JoinOnA2,0.0731,10201,True
